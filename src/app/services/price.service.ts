@@ -8,6 +8,7 @@ import {
   switchMap,
   catchError,
 } from "rxjs/operators";
+import { generateSeed, generateBatch, fakeSearch } from "./price.helpers";
 
 export interface CoinPrice {
   symbol: string; // e.g., BTC, ETH
@@ -22,7 +23,7 @@ export class PriceService {
 
   // Simulated websocket: emits frequent small changes
   private stream$: Observable<CoinPrice[]> = interval(250).pipe(
-    map(() => this.generateBatch()),
+    map(() => generateBatch(this._pricesSig())),
     auditTime(500) // batch fast updates
   );
 
@@ -30,12 +31,12 @@ export class PriceService {
   prices$: Observable<CoinPrice[]> = merge(
     this.stream$,
     this.manualPrice$
-  ).pipe(startWith(this.generateSeed()));
+  ).pipe(startWith(generateSeed()));
 
   // Convert stream to a signal for UI consumption
   // Convert stream to a signal for UI consumption using toSignal
   private _pricesSig = toSignal(this.prices$, {
-    initialValue: this.generateSeed(),
+    initialValue: generateSeed(),
   });
 
   constructor() {}
@@ -48,45 +49,10 @@ export class PriceService {
   searchCoins(term$: Observable<string>): Observable<string[]> {
     return term$.pipe(
       switchMap((term) =>
-        this.fakeSearch(term).pipe(
+        fakeSearch(term).pipe(
           catchError(() => of<string[]>([])) // never die on errors
         )
       )
     );
-  }
-
-  // --- Helpers ---
-  private symbols = ["BTC", "ETH", "SOL", "ADA", "XRP", "DOT", "BNB", "AVAX"];
-
-  private generateSeed(): CoinPrice[] {
-    const now = Date.now();
-    return this.symbols.map((s, i) => ({
-      symbol: s,
-      price: 100 + i * 10 + Math.random() * 20,
-      change: (Math.random() - 0.5) * 2,
-      ts: now,
-    }));
-  }
-
-  private generateBatch(): CoinPrice[] {
-    const now = Date.now();
-    return this._pricesSig().map((p: CoinPrice) => ({
-      ...p,
-      price: +(p.price * (1 + (Math.random() - 0.5) * 0.01)).toFixed(2),
-      change: +(p.change + (Math.random() - 0.5) * 0.2).toFixed(2),
-      ts: now,
-    }));
-  }
-
-  private fakeSearch(term: string): Observable<string[]> {
-    const lower = term.toLowerCase();
-    const results = this.symbols.filter((s) => s.toLowerCase().includes(lower));
-    // Randomly throw to test catchError resilience
-    if (Math.random() < 0.05) {
-      return new Observable<string[]>((obs) => {
-        setTimeout(() => obs.error(new Error("Random search failure")), 200);
-      });
-    }
-    return of(results).pipe(auditTime(200));
   }
 }

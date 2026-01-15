@@ -20,10 +20,14 @@ export interface CoinPrice {
 @Injectable({ providedIn: "root" })
 export class PriceService {
   private manualPrice$ = new Subject<CoinPrice[]>();
+  private currentPrices: CoinPrice[] = generateSeed();
 
   // Simulated websocket: emits frequent small changes
   private stream$: Observable<CoinPrice[]> = interval(250).pipe(
-    map(() => generateBatch(this._pricesSig())),
+    map(() => {
+      this.currentPrices = generateBatch(this.currentPrices);
+      return this.currentPrices;
+    }),
     auditTime(500) // batch fast updates
   );
 
@@ -31,12 +35,11 @@ export class PriceService {
   prices$: Observable<CoinPrice[]> = merge(
     this.stream$,
     this.manualPrice$
-  ).pipe(startWith(generateSeed()));
+  ).pipe(startWith(this.currentPrices));
 
-  // Convert stream to a signal for UI consumption
   // Convert stream to a signal for UI consumption using toSignal
   private _pricesSig = toSignal(this.prices$, {
-    initialValue: generateSeed(),
+    initialValue: this.currentPrices,
   });
 
   constructor() {}
